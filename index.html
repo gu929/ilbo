@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>작업일보</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="작업일보">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<!-- 전기 훅업 현장 팀별 작업일보 입력 앱. 반장이 날짜와 팀을 고르고 투입인원, 작업위치, 작업내용을 적은 뒤 표준내역서 자재를 검색해 체크하고 물량을 입력해 제출한다. 관리자 화면에서 팀별 제출 현황과 자재 합계를 보고 엑셀로 받는다. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#eceef0);--mut:light-dark(#5d6168,#9aa0a8);--line:light-dark(#d3d5d9,#2e3136);--acc:#ff4f00;--accs:light-dark(#fff0e8,#3a1c0e);--ok:light-dark(#0a7a3e,#4cd28a);--top:#111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+textarea{min-height:76px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--top);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 0}
+#inst{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--ink);color:var(--bg);font-size:14px}#inst[hidden]{display:none}#inst span{flex:1}#inst button{min-height:38px}
+header .in{max-width:760px;margin:auto}
+header h1{margin:0;font-size:30px;line-height:1.05;font-weight:700}
+header p{margin:4px 0 12px;color:#b9bec5;font-size:14px}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:#b9bec5;font-weight:500;padding:0 14px}
+nav button[aria-selected=true]{color:#fff;border-color:var(--acc)}
+#conn{font-size:13px;padding:8px 16px;background:var(--accs);color:var(--ink);text-align:center}
+main{max-width:760px;margin:auto;padding:14px 16px 120px}
+section.c{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+section.c h2{margin:0 0 10px;font-size:17px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.f{margin-bottom:10px}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+</style>
+<header><div class="in">
+<h1>작업일보</h1>
+<p>용인 Y1 Ph1 Hook-up 전기 · 표준내역서 자재명 기준</p>
+<nav role="tablist"><button id="tabIn" role="tab" aria-selected="true">일보 입력</button><button id="tabAd" role="tab" aria-selected="false">관리자</button></nav>
+</div></header>
+<div id="inst" hidden><span id="instT"></span><button class="pri" id="instB" hidden>앱 설치</button><button id="instX" aria-label="닫기">✕</button></div>
+<div id="conn">자재 목록 불러오는 중…</div>
+
+<main id="vIn">
+<section class="c">
+<h2>1. 기본 정보</h2>
+<div class="g2">
+<div class="f"><label for="fDate">작업일</label><input type="date" id="fDate"></div>
+<div class="f"><label for="fTeam">팀</label><select id="fTeam"></select></div>
+</div>
+<div class="g2">
+<div class="f"><label for="fWriter">작성자(반장)</label><input id="fWriter" placeholder="이름"></div>
+<div class="f"><label for="fWorkers">투입인원 (명)</label><input id="fWorkers" type="number" inputmode="numeric" min="0" placeholder="0"></div>
+</div>
+<div class="f"><label for="fCrew">인원 내역 (선택)</label><input id="fCrew" placeholder="예: 전공 4, 보통인부 2"></div>
+<div class="f"><label for="fLoc">작업위치</label><input id="fLoc" placeholder="예: FAB 3F B구역 SUB-FAB"></div>
+<div class="f"><label for="fWork">작업내용</label><textarea id="fWork" placeholder="예: 전선관 42mm 배관 및 BOX 설치"></textarea></div>
+<div id="exist" class="note" hidden></div>
+</section>
+
+<style>
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:10px}
+.seg button{border:0;border-radius:0;border-left:1px solid var(--line);font-weight:500}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{min-height:36px;font-size:14px;border-radius:18px;padding:0 12px}
+.chip.on{border-color:var(--acc);background:var(--accs)}
+.res{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}
+.res li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.res .t{flex:1}
+.res b{display:block;font-weight:500}
+.res small{color:var(--mut);font-size:13px}
+.add{width:44px;padding:0;font-size:22px;line-height:1}
+.add.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.res li.grp{display:block;padding:0}
+.gh{width:100%;display:flex;align-items:center;gap:10px;border:0;border-radius:0;background:none;text-align:left;padding:8px 0;min-height:52px}
+.gh .t{flex:1}.gh .chev{color:var(--mut);font-size:14px;width:20px;text-align:center}
+.cnt{font-size:12px;color:#fff;background:var(--acc);border-radius:10px;padding:1px 8px;white-space:nowrap}
+.grp ul{list-style:none;margin:0 0 8px;padding:0 0 0 12px;border-left:3px solid var(--acc)}
+.grp ul li{padding:3px 0}.grp ul li:last-child{border-bottom:0}
+.res .qi{width:92px;text-align:right}.res .u{font-size:13px;color:var(--mut);width:28px}
+#barS{cursor:pointer}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;background:var(--bg);color:var(--mut);margin-right:4px;vertical-align:1px}
+.tag.g0{color:#0a5cff}.tag.g2{color:#c0261f}.tag.g3{color:#8a5a00}
+</style>
+<section class="c">
+<h2>2. 사용 자재 고르기</h2>
+<div class="seg" id="gSeg"></div>
+<label for="fCat">공종</label>
+<select id="fCat"></select>
+<div class="f" style="margin-top:10px"><label for="fQ">자재 검색</label><input id="fQ" type="search" placeholder="품명이나 규격 (예: steel 42, hfix 2.5, 트레이 300)"></div>
+<div id="favBox" hidden><label>우리 팀이 자주 쓴 자재</label><div class="chips" id="fav"></div></div>
+<ul class="res" id="res"></ul>
+<button id="more" hidden style="width:100%;margin-top:8px">결과 더 보기</button>
+</section>
+
+<style>
+.picked li{display:grid;grid-template-columns:minmax(0,1fr) 92px auto 44px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.picked{list-style:none;margin:0;padding:0}
+.picked input{text-align:right}
+.picked .u{font-size:13px;color:var(--mut);width:28px}
+.del{width:44px;padding:0;color:var(--mut)}
+.empty{color:var(--mut);font-size:14px;padding:6px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:760px;margin:auto;display:flex;gap:10px;align-items:center}
+.bar .s{flex:1;font-size:14px;color:var(--mut)}
+.bar .pri{min-width:140px}
+#msg{margin-top:8px;font-size:14px}
+</style>
+<section class="c">
+<h2>3. 사용 물량 <span id="pCnt" style="color:var(--acc)"></span></h2>
+<ul class="picked" id="picked"></ul>
+<div class="empty" id="pEmpty">위에서 자재를 + 눌러 추가하세요.</div>
+<div id="msg" role="status"></div>
+</section>
+<div class="bar" id="bar"><div class="in"><div class="s" id="barS">자재 0건</div><button class="pri" id="send">제출하기</button></div></div>
+</main>
+
+<style>
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.stat div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:30px;line-height:1.1}
+.stat span{font-size:13px;color:var(--mut)}
+.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.teams div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+.teams div.ok{border-color:var(--ok)}
+.teams b{display:block}
+.teams .ok span{color:var(--ok)}
+.teams span{color:var(--acc);font-size:13px}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:500;min-height:32px}
+details p{margin:4px 0;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:500}
+td.n,th.n{text-align:right;white-space:nowrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 140px}
+.row button{flex:0 0 auto}
+.tset li{display:flex;gap:8px;margin-bottom:8px}
+.tset{list-style:none;padding:0;margin:0}
+</style>
+<main id="vAd" hidden>
+<section class="c" id="pinBox"><h2>관리자 확인</h2>
+<div class="row"><div><label for="aPin">관리자 비밀번호</label><input id="aPin" type="password" inputmode="numeric" autocomplete="off"></div><button class="pri" id="aGo">확인</button></div>
+<p class="note" id="pinMsg">구글 시트의 '설정' 시트에 적힌 비밀번호입니다.</p></section>
+<div id="adBody" hidden>
+<section class="c">
+<div class="row"><div><label for="aDate">날짜</label><input type="date" id="aDate"></div><button id="aPrev">◀ 전날</button><button id="aNext">다음날 ▶</button><button id="aRe">새로고침</button></div>
+</section>
+<div class="stat"><div><b id="sTeam">–</b><span>제출 팀</span></div><div><b id="sMan">–</b><span>투입인원 합계</span></div><div><b id="sItem">–</b><span>자재 품목 수</span></div></div>
+<section class="c"><h2>팀별 제출 현황</h2><div class="teams" id="aTeams"></div><div id="aLoad" class="note"></div></section>
+<section class="c"><h2>팀별 작업일보</h2><div id="aReps"><div class="empty">제출된 일보가 없습니다.</div></div></section>
+<section class="c"><h2>자재 사용 합계</h2>
+<div class="scroll"><table><thead><tr><th>구분</th><th>품명 / 규격</th><th class="n">합계</th><th>팀별</th></tr></thead><tbody id="aSum"></tbody></table></div>
+<div class="empty" id="aSumE">사용 자재가 없습니다.</div>
+</section>
+<section class="c"><h2>기간 합계 (기성용)</h2>
+<div class="row"><div><label for="xFrom">시작일</label><input type="date" id="xFrom"></div><div><label for="xTo">종료일</label><input type="date" id="xTo"></div></div>
+<div class="row" style="margin-top:10px"><button class="pri" id="xRange">기간합계 시트 만들기</button><button id="xCopy">오늘 합계 복사</button></div>
+<p class="note" id="xMsg">구글 시트에 '기간합계' 시트를 새로 만듭니다(내역서 행 번호 포함). 엑셀 파일이 필요하면 구글 시트에서 파일 → 다운로드 → xlsx.</p>
+<p class="note"><a id="sheetLink" target="_blank" rel="noopener">구글 시트 열기</a></p>
+</section>
+</div>
+</main>
+
+<script>
+{
+const GN=["신설","재사용","철거","장비"];
+const $=id=>document.getElementById(id);
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const shift=(s,n)=>{const [y,m,d]=s.split('-').map(Number);const t=new Date(y,m-1,d+n);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
+const norm=s=>String(s).toLowerCase().replace(/\s+/g,'');
+const fmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
+const hm=t=>{const d=new Date(t);return isNaN(d)?String(t).slice(11,16):d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const API='https://script.google.com/macros/s/AKfycbwR9NdYSJf5UZWynx51MBtYFg8feeY6_IAjeE1uB_uWH0Ej48yxIYAG5HmuaJv2kKX18g/exec';
+const run=async(fn,...args)=>{let r;try{r=await fetch(API,{method:'POST',body:JSON.stringify({fn,args})})}catch(e){throw new Error('인터넷 연결을 확인해 주세요.')}const j=await r.json().catch(()=>{throw new Error('서버 응답이 이상합니다. 관리자에게 알려 주세요.')});if(!j.ok)throw new Error(j.error);return j.data};
+const em=e=>(e&&e.message)?e.message.replace(/^Error:\s*/,''):'알 수 없는 오류';
+
+let M=[],byRow=new Map(),CATS=[],teams=[],g=0,cat='',q='',limit=40,sel=new Map(),fav=[],pin=ls.get('pin')||'';
+
+/* 탭 */
+function tab(a){$('tabIn').setAttribute('aria-selected',!a);$('tabAd').setAttribute('aria-selected',a);$('vIn').hidden=a;$('vAd').hidden=!a;$('bar').hidden=a;if(a&&pin&&$('adBody').hidden)adminLoad()}
+$('tabIn').onclick=()=>tab(false);$('tabAd').onclick=()=>tab(true);
+const teamName=id=>(teams.find(t=>t.id===id)||{}).name||id;
+function fillTeams(){const cur=$('fTeam').value||ls.get('team');$('fTeam').innerHTML='<option value="">팀 선택</option>'+teams.map(t=>`<option value="${h(t.id)}">${h(t.name)}</option>`).join('');if(cur&&teams.some(t=>t.id===cur))$('fTeam').value=cur}
+
+/* 자재 고르기 */
+$('gSeg').innerHTML=GN.map((n,i)=>`<button data-g="${i}" aria-pressed="${i===0}">${n}</button>`).join('');
+$('gSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;g=+b.dataset.g;[...$('gSeg').children].forEach(x=>x.setAttribute('aria-pressed',x===b));fillCats();limit=40;renderRes()};
+function fillCats(){const used=new Set(M.filter(m=>m[1]===g).map(m=>m[2]));$('fCat').innerHTML='<option value="">전체 공종</option>'+CATS.map((c,i)=>used.has(i)?`<option value="${i}">${h(c)}</option>`:'').join('');cat=''}
+$('fCat').onchange=e=>{cat=e.target.value;limit=40;renderRes()};
+$('fQ').oninput=e=>{q=e.target.value;limit=40;renderRes()};
+$('more').onclick=()=>{limit+=40;renderRes()};
+const openSt=new Map();
+function itemRow(m,sub){const on=sel.has(m[0]);
+ const txt=sub?`<b>${h(m[4]||'규격 없음')}</b>`:`<b>${h(m[3])}</b><small>${h(m[4]||'규격 없음')} · ${h(m[5])} · ${h(CATS[m[2]])}</small>`;
+ return `<li><div class="t">${txt}</div>${on?`<input class="qi" type="number" inputmode="decimal" min="0" step="any" data-r="${m[0]}" value="${h(sel.get(m[0]))}" placeholder="물량" aria-label="물량"><span class="u">${h(m[5])}</span><button class="del" data-x="${m[0]}" aria-label="빼기">✕</button>`:`<button class="add" data-r="${m[0]}" aria-label="추가">+</button>`}</li>`}
+function renderRes(){
+ if(!M.length){$('res').innerHTML='<li class="empty">자재 목록 불러오는 중…</li>';$('more').hidden=true;return}
+ const toks=q.split(/\s+/).map(norm).filter(Boolean);
+ const list=M.filter(m=>m[1]===g&&(cat===''||m[2]==cat)&&toks.every(t=>m[6].includes(t)));
+ const groups=[],gm=new Map();
+ list.forEach(m=>{const k=m[2]+'|'+m[3];let o=gm.get(k);if(!o){o={k,m,items:[]};gm.set(k,o);groups.push(o)}o.items.push(m)});
+ if(!toks.length&&cat===''){$('res').innerHTML=`<li class="empty">공종을 고르거나 검색어를 넣으면 자재가 나옵니다. (${GN[g]} 품명 ${groups.length}개)</li>`;$('more').hidden=true;return}
+ $('res').innerHTML=groups.length?groups.slice(0,limit).map(gr=>{
+  if(gr.items.length===1)return itemRow(gr.items[0]);
+  const auto=toks.length>0&&gr.items.length<=6,isOpen=openSt.has(gr.k)?openSt.get(gr.k):auto;
+  const n=gr.items.filter(m=>sel.has(m[0])).length,units=[...new Set(gr.items.map(m=>m[5]))].join('/');
+  return `<li class="grp"><button class="gh" data-k="${h(gr.k)}" aria-expanded="${isOpen}"><span class="t"><b>${h(gr.m[3])}</b><small>규격 ${gr.items.length}개 · ${h(units)} · ${h(CATS[gr.m[2]])}</small></span>${n?`<span class="cnt">${n}개 선택</span>`:''}<span class="chev">${isOpen?'▲':'▼'}</span></button>${isOpen?`<ul>${gr.items.map(m=>itemRow(m,1)).join('')}</ul>`:''}</li>`}).join(''):'<li class="empty">맞는 자재가 없습니다. 다른 구분(신설/재사용/철거)도 확인해 보세요.</li>';
+ $('more').hidden=groups.length<=limit;$('more').textContent=`결과 더 보기 (품명 ${groups.length-limit}개 남음)`;
+}
+function add(r){r=+r;if(!sel.has(r))sel.set(r,'');renderRes();renderFav();renderPicked();const i=document.querySelector(`#res .qi[data-r="${r}"]`);i&&i.focus({preventScroll:true})}
+function remove(r){sel.delete(+r);renderRes();renderFav();renderPicked()}
+function toggle(r){sel.has(+r)?remove(r):add(r)}
+$('res').onclick=e=>{const gh=e.target.closest('.gh');if(gh){const k=gh.dataset.k;openSt.set(k,gh.getAttribute('aria-expanded')!=='true');renderRes();return}
+ const a=e.target.closest('.add');if(a)return add(a.dataset.r);const x=e.target.closest('[data-x]');if(x)remove(x.dataset.x)};
+$('res').oninput=e=>{const i=e.target.closest('.qi');if(!i)return;sel.set(+i.dataset.r,i.value);const o=document.querySelector(`.picked input[data-r="${i.dataset.r}"]`);if(o)o.value=i.value;updBar()};
+$('fav').onclick=e=>{const b=e.target.closest('[data-r]');b&&toggle(b.dataset.r)};
+function renderPicked(){
+ const ids=[...sel.keys()];$('pEmpty').hidden=ids.length>0;
+ const have=new Set([...$('picked').children].map(li=>+li.dataset.r));
+ [...$('picked').children].forEach(li=>{if(!sel.has(+li.dataset.r))li.remove()});
+ ids.forEach(r=>{if(have.has(r))return;const m=byRow.get(r);if(!m)return;const li=document.createElement('li');li.dataset.r=r;
+  li.innerHTML=`<div><span class="tag g${m[1]}">${GN[m[1]]}</span><b style="font-weight:500">${h(m[3])}</b><br><small style="color:var(--mut)">${h(m[4])}</small></div><input type="number" inputmode="decimal" min="0" step="any" data-r="${r}" aria-label="물량" placeholder="물량"><span class="u">${h(m[5])}</span><button class="del" data-d="${r}" aria-label="삭제">✕</button>`;
+  li.querySelector('input').value=sel.get(r);$('picked').append(li)});
+ $('pCnt').textContent=ids.length?ids.length+'건':'';updBar();
+}
+$('picked').oninput=e=>{const i=e.target.closest('input');if(i){sel.set(+i.dataset.r,i.value);const o=document.querySelector(`#res .qi[data-r="${i.dataset.r}"]`);if(o)o.value=i.value;updBar()}};
+$('barS').onclick=()=>{const i=[...document.querySelectorAll('.picked input')].find(x=>!(parseFloat(x.value)>0));if(i){i.scrollIntoView({block:'center'});i.focus({preventScroll:true})}};
+$('picked').onclick=e=>{const b=e.target.closest('[data-d]');b&&remove(b.dataset.d)};
+function updBar(){const n=sel.size,miss=[...sel.values()].filter(v=>!(parseFloat(v)>0)).length;$('barS').textContent=`자재 ${n}건`+(miss?` · 물량 빈칸 ${miss}`:'')}
+let favReq=0;
+function loadFav(){const t=$('fTeam').value,my=++favReq;if(!t){fav=[];renderFav();return}run('teamFav',t).then(f=>{if(my===favReq){fav=f||[];renderFav()}}).catch(()=>{})}
+function renderFav(){const f=fav.map(r=>byRow.get(r)).filter(Boolean);$('favBox').hidden=!f.length;$('fav').innerHTML=f.map(m=>`<button class="chip${sel.has(m[0])?' on':''}" data-r="${m[0]}">${h(m[3])} ${h(m[4])}</button>`).join('')}
+
+/* 이미 낸 일보 */
+let existDoc=null,exReq=0;
+function checkExist(){const d=$('fDate').value,t=$('fTeam').value,my=++exReq;existDoc=null;$('exist').hidden=true;if(!d||!t)return;
+ run('getReport',d,t).then(r=>{if(!r||my!==exReq)return;existDoc=r;$('exist').hidden=false;$('exist').innerHTML=`이 날짜에 이미 제출한 일보가 있습니다 (${h(hm(r.at))}). 다시 제출하면 새 내용으로 바뀝니다. <button id="loadEx" style="min-height:36px;margin-left:4px">불러와서 고치기</button>`;$('loadEx').onclick=()=>fillFrom(existDoc)}).catch(()=>{})}
+function fillFrom(r){$('fWriter').value=r.writer||'';$('fWorkers').value=r.workers??'';$('fCrew').value=r.crew||'';$('fLoc').value=r.location||'';$('fWork').value=r.content||'';sel=new Map((r.items||[]).filter(it=>byRow.has(it.r)).map(it=>[it.r,String(it.q)]));$('picked').innerHTML='';renderPicked();renderRes();renderFav()}
+$('fDate').onchange=checkExist;
+$('fTeam').onchange=()=>{ls.set('team',$('fTeam').value);checkExist();loadFav()};
+
+/* 제출 */
+function say(t,bad){$('msg').textContent=t;$('msg').style.color=bad?'var(--acc)':'var(--ok)'}
+$('send').onclick=async()=>{
+ const d=$('fDate').value,t=$('fTeam').value,w=$('fWriter').value.trim();
+ if(!d||!t)return say('작업일과 팀을 골라 주세요.',1);
+ if(!w)return say('작성자 이름을 적어 주세요.',1);
+ if(!$('fLoc').value.trim()||!$('fWork').value.trim())return say('작업위치와 작업내용을 적어 주세요.',1);
+ const bad=[...sel.values()].filter(v=>!(parseFloat(v)>0)).length;
+ if(bad)return say(`물량이 비어 있는 자재가 ${bad}건 있습니다. 숫자를 넣거나 ✕로 빼 주세요.`,1);
+ const items=[...sel.entries()].map(([r,v])=>{const m=byRow.get(r);return{r,q:parseFloat(v),g:GN[m[1]],c:CATS[m[2]],n:m[3],s:m[4],u:m[5]}});
+ const doc={date:d,team:t,writer:w,workers:parseInt($('fWorkers').value)||0,crew:$('fCrew').value.trim(),location:$('fLoc').value.trim(),content:$('fWork').value.trim(),items};
+ $('send').disabled=true;$('send').textContent='제출 중…';
+ try{const r=await run('submit',doc);ls.set('writer',w);say(`${teamName(t)} ${d} 일보를 제출했습니다. 자재 ${r.count}건.`);checkExist();loadFav()}
+ catch(e){say('제출하지 못했습니다: '+em(e)+' 잠시 후 다시 눌러 주세요.',1)}
+ finally{$('send').disabled=false;$('send').textContent='제출하기'}
+};
+
+/* 관리자 */
+let curReps=[];
+$('aGo').onclick=()=>{pin=$('aPin').value.trim();adminLoad()};
+$('aPin').onkeydown=e=>{if(e.key==='Enter')$('aGo').click()};
+function adminLoad(){if(!$('aDate').value){$('aDate').value=today();$('xFrom').value=shift(today(),-6);$('xTo').value=today()}
+ $('aLoad').textContent='불러오는 중…';$('pinMsg').textContent='확인 중…';
+ run('adminDay',pin,$('aDate').value).then(r=>{ls.set('pin',pin);$('pinBox').hidden=true;$('adBody').hidden=false;teams=r.teams;fillTeams();curReps=r.reps;$('sheetLink').href=r.url;$('aLoad').textContent='';renderAdmin()})
+ .catch(e=>{$('pinBox').hidden=false;$('adBody').hidden=true;$('pinMsg').textContent=em(e);ls.set('pin','');pin=''})}
+$('aDate').onchange=adminLoad;$('aRe').onclick=adminLoad;
+$('aPrev').onclick=()=>{$('aDate').value=shift($('aDate').value,-1);adminLoad()};$('aNext').onclick=()=>{$('aDate').value=shift($('aDate').value,1);adminLoad()};
+function sumItems(reps){const m=new Map();reps.forEach(r=>(r.items||[]).forEach(it=>{const k=it.r+'|'+it.g;const o=m.get(k)||{...it,q:0,by:{}};o.q+=it.q;o.by[r.teamName]=(o.by[r.teamName]||0)+it.q;m.set(k,o)}));return [...m.values()].sort((a,b)=>GN.indexOf(a.g)-GN.indexOf(b.g)||a.r-b.r)}
+function renderAdmin(){
+ const done=new Set(curReps.map(r=>r.team));
+ $('sTeam').textContent=`${done.size}/${teams.length}`;$('sMan').textContent=curReps.reduce((a,r)=>a+(r.workers||0),0);
+ const sum=sumItems(curReps);$('sItem').textContent=sum.length;
+ $('aTeams').innerHTML=teams.map(t=>{const r=curReps.find(x=>x.team===t.id);return `<div class="${r?'ok':''}"><b>${h(t.name)}</b><span>${r?'제출 '+h(hm(r.at))+' · '+h(r.workers)+'명':'미제출'}</span></div>`}).join('');
+ const reps=curReps.slice().sort((a,b)=>a.teamName.localeCompare(b.teamName));
+ const gi=x=>GN.indexOf(x);
+ $('aReps').innerHTML=reps.length?reps.map(r=>`<details><summary>${h(r.teamName)} · ${h(r.writer)} · ${h(r.workers)}명 · 자재 ${(r.items||[]).length}건</summary><p><b>위치</b> ${h(r.location)}</p><p><b>내용</b> ${h(r.content)}</p>${r.crew?`<p><b>인원 내역</b> ${h(r.crew)}</p>`:''}<div class="scroll"><table><tbody>${(r.items||[]).map(it=>`<tr><td><span class="tag g${gi(it.g)}">${h(it.g)}</span>${h(it.n)} <small style="color:var(--mut)">${h(it.s)}</small></td><td class="n">${fmt(it.q)} ${h(it.u)}</td></tr>`).join('')}</tbody></table></div></details>`).join(''):'<div class="empty">제출된 일보가 없습니다.</div>';
+ $('aSumE').hidden=sum.length>0;
+ $('aSum').innerHTML=sum.map(o=>`<tr><td><span class="tag g${gi(o.g)}">${h(o.g)}</span></td><td>${h(o.n)}<br><small style="color:var(--mut)">${h(o.s)}</small></td><td class="n"><b>${fmt(o.q)}</b> ${h(o.u)}</td><td><small>${Object.entries(o.by).map(([k,v])=>h(k)+' '+fmt(v)).join(', ')}</small></td></tr>`).join('');
+}
+$('xRange').onclick=()=>{const a=$('xFrom').value,b=$('xTo').value;if(!a||!b||a>b){$('xMsg').textContent='기간을 확인해 주세요.';return}
+ $('xMsg').textContent='만드는 중…';run('adminRange',pin,a,b).then(r=>{$('xMsg').innerHTML=`'기간합계' 시트를 만들었습니다 (${r.count}개 품목). <a href="${h(r.url)}" target="_blank" rel="noopener">시트 열기</a>`}).catch(e=>$('xMsg').textContent=em(e))};
+$('xCopy').onclick=async()=>{const rows=[['구분','공종','품명','규격','단위','합계','내역서행']].concat(sumItems(curReps).map(o=>[o.g,o.c,o.n,o.s,o.u,o.q,o.r]));try{await navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n'));$('xMsg').textContent='합계 표를 복사했습니다. 엑셀에 붙여 넣으세요.'}catch(e){$('xMsg').textContent='복사하지 못했습니다.'}};
+
+/* 시작 */
+$('fDate').value=today();$('fWriter').value=ls.get('writer')||'';
+renderRes();renderPicked();
+function applyInit(r){
+ teams=r.teams;fillTeams();
+ const gmap={'신설':0,'재사용':1,'철거':2,'장비':3};CATS=[];
+ M=r.mats.filter(m=>m[1] in gmap).map(m=>{let c=CATS.indexOf(m[2]);if(c<0){CATS.push(m[2]);c=CATS.length-1}return[m[0],gmap[m[1]],c,m[3],m[4],m[5],norm(m[3]+' '+m[4]+' '+m[2])]});
+ byRow=new Map(M.map(m=>[m[0],m]));const cv=$('fCat').value;fillCats();if(cv&&[...$('fCat').options].some(o=>o.value===cv)){$('fCat').value=cv;cat=cv}renderRes();renderFav();
+}
+let cached=null;try{cached=JSON.parse(ls.get('init')||'null')}catch(e){}
+if(cached){applyInit(cached);$('conn').textContent='최신 자재 목록 확인 중…'}
+run('getInit').then(r=>{
+ applyInit(r);ls.set('init',JSON.stringify(r));
+ $('conn').textContent=`자재 ${M.length.toLocaleString()}개 · 팀 ${teams.length}개 · 제출하면 바로 저장됩니다.`;
+ checkExist();loadFav();
+}).catch(e=>{$('conn').textContent=(cached?'저장해 둔 자재 목록으로 표시 중 · ':'')+'서버에 연결하지 못했습니다: '+em(e);if(!cached)$('res').innerHTML='<li class="empty">인터넷 연결 후 다시 열어 주세요.</li>'});
+
+/* 앱 설치 안내 */
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let deferred=null;
+if(!standalone&&ls.get('instX')!=='1'){
+ if(ios){$('instT').textContent='아이폰: 사파리 아래쪽 공유 버튼(□↑) → "홈 화면에 추가"를 누르면 앱처럼 설치됩니다.';$('inst').hidden=false}
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('instT').textContent='이 화면을 휴대폰에 앱으로 설치할 수 있어요.';$('instB').hidden=false;$('inst').hidden=false});
+}
+$('instB').onclick=async()=>{if(!deferred)return;deferred.prompt();const c=await deferred.userChoice.catch(()=>null);deferred=null;$('inst').hidden=true};
+$('instX').onclick=()=>{$('inst').hidden=true;ls.set('instX','1')};
+addEventListener('appinstalled',()=>{$('inst').hidden=true});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+}
+</script>
+</body>
+</html>
