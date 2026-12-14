@@ -23,6 +23,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,"Noto Sa
 button,input,select,textarea{font:inherit;color:inherit}
 input,select,textarea{font-size:16px;width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 textarea{min-height:76px;resize:vertical}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
 .pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
@@ -322,14 +324,18 @@ run('getInit').then(r=>{
 }).catch(e=>{$('conn').textContent=(cached?'저장해 둔 자재 목록으로 표시 중 · ':'')+'서버에 연결하지 못했습니다: '+em(e);if(!cached)$('res').innerHTML='<li class="empty">인터넷 연결 후 다시 열어 주세요.</li>'});
 
 /* 앱 설치 안내 */
+const kakao=/KAKAOTALK/i.test(navigator.userAgent);
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let deferred=null;
-if(!standalone&&ls.get('instX')!=='1'){
+if(kakao&&!standalone){
+ $('instT').textContent='카톡 안에서는 앱 설치가 안 됩니다. '+(ios?'사파리':'크롬')+'로 열어서 설치해 주세요.';
+ $('instB').textContent=(ios?'사파리':'크롬')+'로 열기';$('instB').hidden=false;$('inst').hidden=false;
+}else if(!standalone&&ls.get('instX')!=='1'){
  if(ios){$('instT').textContent='아이폰: 사파리 아래쪽 공유 버튼(□↑) → "홈 화면에 추가"를 누르면 앱처럼 설치됩니다.';$('inst').hidden=false}
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('instT').textContent='이 화면을 휴대폰에 앱으로 설치할 수 있어요.';$('instB').hidden=false;$('inst').hidden=false});
 }
-$('instB').onclick=async()=>{if(!deferred)return;deferred.prompt();const c=await deferred.userChoice.catch(()=>null);deferred=null;$('inst').hidden=true};
+$('instB').onclick=async()=>{if(kakao){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href);return}if(!deferred)return;deferred.prompt();const c=await deferred.userChoice.catch(()=>null);deferred=null;$('inst').hidden=true};
 $('instX').onclick=()=>{$('inst').hidden=true;ls.set('instX','1')};
 addEventListener('appinstalled',()=>{$('inst').hidden=true});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
