@@ -75,9 +75,10 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 <div id="exist" hidden></div>
 <section class="c">
 <h2>1. 기본 정보</h2>
-<div class="g2">
 <div class="f"><label for="fDate">작업일</label><input type="date" id="fDate"></div>
+<div class="g2">
 <div class="f"><label for="fTeam">팀</label><select id="fTeam"></select></div>
+<div class="f"><label for="fJo">조 <small>(팀이 나뉘어 일할 때만 바꾸기)</small></label><select id="fJo"><option value="1">1조</option><option value="2">2조</option><option value="3">3조</option><option value="4">4조</option><option value="5">5조</option></select></div>
 </div>
 <div class="g2">
 <div class="f"><label for="fWriter">작성자(반장)</label><input id="fWriter" placeholder="이름"></div>
@@ -318,25 +319,35 @@ function dateRule(){const t=today();if(adminOK){$('fDate').removeAttribute('min'
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!adminOK&&$('fDate').value!==today()){dateRule();checkExist()}});
 
 /* 이미 낸 일보 */
-let existDoc=null,exReq=0;
+let existDoc=null,exReq=0,loadedKey='',dirty=false;
+const curKey=()=>$('fDate').value+'_'+$('fTeam').value+'_'+$('fJo').value;
+const joTxt=(t,jo)=>teamName(t)+' '+(jo||1)+'조';
 const formEmpty=()=>sel.size===0&&extra.length===0&&!$('fLoc').value.trim()&&!$('fWork').value.trim();
 function sendLabel(){$('send').textContent=existDoc?'수정 제출하기':'제출하기'}
 function banner(kind,html){const e=$('exist');e.className=kind||'';e.innerHTML=html;e.hidden=!html}
-function checkExist(){const d=$('fDate').value,t=$('fTeam').value,my=++exReq;existDoc=null;banner('','');sendLabel();if(!d||!t)return;
- run('getReport',d,t).then(r=>{if(my!==exReq)return;
+function clearForm(){['fWorkers','fCrew','fLoc','fWork'].forEach(id=>$(id).value='');sel=new Map();extra=[];renderExtra();$('picked').innerHTML='';renderPicked();renderRes();renderFav();loadedKey='';dirty=false}
+function checkExist(){const d=$('fDate').value,t=$('fTeam').value,jo=$('fJo').value,key=curKey(),my=++exReq;existDoc=null;banner('','');sendLabel();if(!d||!t)return;
+ /* 불러온 내용을 손대지 않은 채 다른 날짜·팀·조로 바꾸면 칸을 비움 */
+ if(loadedKey&&loadedKey!==key&&!dirty)clearForm();
+ run('getReport',d,t,jo).then(r=>{if(my!==exReq)return;
   if(isClosed(d)){banner('lock',`<b>마감된 날짜입니다</b><p>작업일 당일 밤 12시까지만 제출·수정할 수 있습니다. 고칠 내용은 관리자에게 요청해 주세요.</p>`);return}
-  if(!r)return;existDoc=r;sendLabel();
-  if(formEmpty()){fillFrom(r);showLoaded(r)}
-  else{banner('',`<b>이 날짜에 이미 제출한 일보가 있습니다</b><p>${h(hm(r.at))}에 제출함. 잘못 적은 게 있으면 불러와서 고친 뒤 다시 제출하세요. (지금 입력 중인 내용은 제출했던 내용으로 바뀝니다)</p><button class="pri" id="loadEx">제출한 내용 불러와서 수정하기</button>`);$('loadEx').onclick=()=>{fillFrom(existDoc);showLoaded(existDoc);$('exist').scrollIntoView({block:'start'})}}
+  if(r){existDoc=r;sendLabel();
+   if(formEmpty()){fillFrom(r);showLoaded(r)}
+   else{banner('',`<b>${h(joTxt(t,jo))} 일보가 이미 제출되어 있습니다</b><p>${h(hm(r.at))}에 제출함. 고칠 게 있으면 불러와서 고친 뒤 다시 제출하세요. (지금 입력칸의 내용은 제출했던 내용으로 바뀝니다)</p><button class="pri" id="loadEx">제출한 내용 불러와서 수정하기</button>`);$('loadEx').onclick=()=>{fillFrom(existDoc);showLoaded(existDoc);$('exist').scrollIntoView({block:'start'})}}
+   return}
+  if(loadedKey&&loadedKey!==key&&!formEmpty()){banner('',`<b>입력칸에 다른 일보 내용이 남아 있습니다</b><p>${h(joTxt(t,jo))}는 아직 제출 전입니다. 새로 쓰려면 칸을 비워 주세요. 그대로 제출하면 지금 내용이 ${h(joTxt(t,jo))} 일보로 저장됩니다.</p><button class="pri" id="clrB">칸 비우고 새로 쓰기</button>`);$('clrB').onclick=()=>{clearForm();banner('','')}}
  }).catch(()=>{})}
-function showLoaded(r){banner('done',`<b>제출한 일보를 불러왔습니다 · 수정 모드</b><p>${h(hm(r.at))}에 제출한 내용입니다. 고칠 부분만 바꾸고 아래 <strong>수정 제출하기</strong>를 누르면 새 내용으로 바뀝니다.</p>`)}
-function fillFrom(r){$('fWriter').value=r.writer||'';$('fWorkers').value=r.workers??'';$('fCrew').value=r.crew||'';$('fLoc').value=r.location||'';$('fWork').value=r.content||'';sel=new Map((r.items||[]).filter(it=>it.g!=='내역외'&&byRow.has(it.r)).map(it=>[it.r,String(it.q)]));extra=(r.items||[]).filter(it=>it.g==='내역외').map(it=>({k:(String(it.c).match(/신설|재사용|철거/)||['신설'])[0],n:it.n||'',s:it.s||'',u:it.u||'',q:String(it.q),note:it.note||''}));renderExtra();$('picked').innerHTML='';renderPicked();renderRes();renderFav()}
+function showLoaded(r){banner('done',`<b>${h(joTxt(r.team,r.jo))} 일보를 불러왔습니다 · 수정 모드</b><p>${h(hm(r.at))}에 제출한 내용입니다. 고칠 부분만 바꾸고 아래 <strong>수정 제출하기</strong>를 누르면 새 내용으로 바뀝니다.</p>`)}
+function fillFrom(r){$('fWriter').value=r.writer||'';$('fWorkers').value=r.workers??'';$('fCrew').value=r.crew||'';$('fLoc').value=r.location||'';$('fWork').value=r.content||'';sel=new Map((r.items||[]).filter(it=>it.g!=='내역외'&&byRow.has(it.r)).map(it=>[it.r,String(it.q)]));extra=(r.items||[]).filter(it=>it.g==='내역외').map(it=>({k:(String(it.c).match(/신설|재사용|철거/)||['신설'])[0],n:it.n||'',s:it.s||'',u:it.u||'',q:String(it.q),note:it.note||''}));renderExtra();$('picked').innerHTML='';renderPicked();renderRes();renderFav();loadedKey=r.date+'_'+r.team+'_'+(r.jo||1);dirty=false}
+$('vIn').addEventListener('input',e=>{if(e.target.closest('#fDate,#fTeam,#fJo,#fQ,#fWriter'))return;dirty=true});
+$('vIn').addEventListener('click',e=>{if(e.target.closest('#res .add,#res [data-x],.picked .del,#exAdd,#exList .del,#fav [data-r]'))dirty=true});
+$('fJo').onchange=checkExist;
 $('fDate').onchange=checkExist;
 $('fTeam').onchange=()=>{ls.set('team',$('fTeam').value);checkExist();loadFav()};
 
 /* 카톡 공유 */
 let lastDoc=null;
-function shareText(d){const L=[`[작업일보] ${d.date} ${teamName(d.team)}`,`작성: ${d.writer} / 인원 ${d.workers}명${d.crew?' ('+d.crew+')':''}`,`위치: ${d.location}`,`내용: ${d.content}`];
+function shareText(d){const L=[`[작업일보] ${d.date} ${teamName(d.team)}${d.jo>1?' '+d.jo+'조':''}`,`작성: ${d.writer} / 인원 ${d.workers}명${d.crew?' ('+d.crew+')':''}`,`위치: ${d.location}`,`내용: ${d.content}`];
  if(d.items.length){L.push(`자재 ${d.items.length}건`);d.items.forEach(it=>L.push(`- [${it.g==='내역외'?it.c:it.g}] ${it.n}${it.s?' '+it.s:''} ${fmt(it.q)}${it.u}${it.note?' (사유: '+it.note+')':''}`))}else L.push('자재 사용 없음');
  return L.join('\n')}
 async function shareDoc(){if(!lastDoc)return;const t=shareText(lastDoc);
@@ -360,11 +371,11 @@ $('send').onclick=async()=>{
  if(xd>=0)return say(`신규 ${xd+1}번은 내역서에 있는 품명·규격입니다. 위 2번에서 골라 주세요.`,1);
  const items=[...sel.entries()].map(([r,v])=>{const m=byRow.get(r);return{r,q:parseFloat(v),g:GN[m[1]],c:CATS[m[2]],n:m[3],s:m[4],u:m[5]}})
   .concat(extra.map(x=>({r:'',q:parseFloat(x.q),g:'내역외',c:'신규('+(x.k||'신설')+')',n:x.n.trim(),s:x.s.trim(),u:x.u.trim(),note:x.note.trim()})));
- const doc={date:d,team:t,writer:w,workers:parseInt($('fWorkers').value)||0,crew:$('fCrew').value.trim(),location:$('fLoc').value.trim(),content:$('fWork').value.trim(),items};
+ const doc={date:d,team:t,jo:+$('fJo').value,writer:w,workers:parseInt($('fWorkers').value)||0,crew:$('fCrew').value.trim(),location:$('fLoc').value.trim(),content:$('fWork').value.trim(),items};
  const wasEdit=!!existDoc;
  $('send').disabled=true;$('send').textContent='제출 중…';
- try{const r=await run('submit',doc,adminOK?pin:'');extra.forEach(x=>{if(!EXS.some(e=>e[0]===x.n.trim()&&e[1]===x.s.trim()&&e[2]===x.u.trim()))EXS.push([x.n.trim(),x.s.trim(),x.u.trim()])});fillDl();ls.set('writer',w);say(`${teamName(t)} ${d} 일보를 ${wasEdit?'수정':'제출'}했습니다. 자재 ${r.count}건.`);
-  existDoc={...doc,at:r.at};lastDoc=doc;banner('done',`<b>${wasEdit?'수정':'제출'} 완료</b><p>${h(hm(r.at))} 저장됨. 오늘 밤 12시 전까지는 이 화면에서 다시 고칠 수 있습니다.</p><button class="pri" id="shareB">카톡 작업일보 방에 공유하기</button>`);$('exist').scrollIntoView({block:'start',behavior:'smooth'});loadFav()}
+ try{const r=await run('submit',doc,adminOK?pin:'');extra.forEach(x=>{if(!EXS.some(e=>e[0]===x.n.trim()&&e[1]===x.s.trim()&&e[2]===x.u.trim()))EXS.push([x.n.trim(),x.s.trim(),x.u.trim()])});fillDl();ls.set('writer',w);say(`${teamName(t)}${doc.jo>1?' '+doc.jo+'조':''} ${d} 일보를 ${wasEdit?'수정':'제출'}했습니다. 자재 ${r.count}건.`);
+  existDoc={...doc,at:r.at};lastDoc=doc;loadedKey=curKey();dirty=false;banner('done',`<b>${wasEdit?'수정':'제출'} 완료</b><p>${h(hm(r.at))} 저장됨. 오늘 밤 12시 전까지는 이 화면에서 다시 고칠 수 있습니다.</p><button class="pri" id="shareB">카톡 작업일보 방에 공유하기</button>`);$('exist').scrollIntoView({block:'start',behavior:'smooth'});loadFav()}
  catch(e){say(em(e),1)}
  finally{$('send').disabled=false;sendLabel()}
 };
@@ -385,9 +396,10 @@ function renderAdmin(){
  const done=new Set(curReps.map(r=>r.team));
  $('sTeam').textContent=`${done.size}/${teams.length}`;$('sMan').textContent=curReps.reduce((a,r)=>a+(r.workers||0),0);
  const sum=sumItems(curReps);$('sItem').textContent=sum.length;
- $('aTeams').innerHTML=teams.map(t=>{const r=curReps.find(x=>x.team===t.id);return `<div class="${r?'ok':''}"><b>${h(t.name)}</b><span>${r?'제출 '+h(hm(r.at))+' · '+h(r.workers)+'명':'미제출'}</span></div>`}).join('');
- const reps=curReps.slice().sort((a,b)=>a.teamName.localeCompare(b.teamName));
- $('aReps').innerHTML=reps.length?reps.map(r=>`<details><summary>${h(r.teamName)} · ${h(r.writer)} · ${h(r.workers)}명 · 자재 ${(r.items||[]).length}건</summary><p><b>위치</b> ${h(r.location)}</p><p><b>내용</b> ${h(r.content)}</p>${r.crew?`<p><b>인원 내역</b> ${h(r.crew)}</p>`:''}<div class="scroll"><table><tbody>${(r.items||[]).map(it=>`<tr><td><span class="tag g${gi(it.g)}">${h(it.g==='내역외'?it.c:it.g)}</span>${h(it.n)} <small style="color:var(--mut)">${h(it.s)}</small>${it.note?`<br><small style="color:var(--mut)">사유: ${h(it.note)}</small>`:''}</td><td class="n">${fmt(it.q)} ${h(it.u)}</td></tr>`).join('')}</tbody></table></div><div class="ra"><button data-edit="${h(r.id)}">수정하기</button><button class="dz" data-del="${h(r.id)}">삭제</button></div></details>`).join(''):'<div class="empty">제출된 일보가 없습니다.</div>';
+ $('aTeams').innerHTML=teams.map(t=>{const rs=curReps.filter(x=>x.team===t.id).sort((a,b)=>(a.jo||1)-(b.jo||1));const man=rs.reduce((a,r)=>a+(r.workers||0),0);return `<div class="${rs.length?'ok':''}"><b>${h(t.name)}</b><span>${rs.length?(rs.length>1?rs.map(r=>(r.jo||1)+'조').join('·')+' 제출':'제출 '+h(hm(rs[0].at)))+' · '+man+'명':'미제출'}</span></div>`}).join('');
+ const reps=curReps.slice().sort((a,b)=>a.teamName.localeCompare(b.teamName)||(a.jo||1)-(b.jo||1));
+ const multi=t=>curReps.filter(x=>x.team===t).length>1;
+ $('aReps').innerHTML=reps.length?reps.map(r=>`<details><summary>${h(r.teamName)}${(r.jo>1||multi(r.team))?' '+(r.jo||1)+'조':''} · ${h(r.writer)} · ${h(r.workers)}명 · 자재 ${(r.items||[]).length}건</summary><p><b>위치</b> ${h(r.location)}</p><p><b>내용</b> ${h(r.content)}</p>${r.crew?`<p><b>인원 내역</b> ${h(r.crew)}</p>`:''}<div class="scroll"><table><tbody>${(r.items||[]).map(it=>`<tr><td><span class="tag g${gi(it.g)}">${h(it.g==='내역외'?it.c:it.g)}</span>${h(it.n)} <small style="color:var(--mut)">${h(it.s)}</small>${it.note?`<br><small style="color:var(--mut)">사유: ${h(it.note)}</small>`:''}</td><td class="n">${fmt(it.q)} ${h(it.u)}</td></tr>`).join('')}</tbody></table></div><div class="ra"><button data-edit="${h(r.id)}">수정하기</button><button class="dz" data-del="${h(r.id)}">삭제</button></div></details>`).join(''):'<div class="empty">제출된 일보가 없습니다.</div>';
  $('aSumE').hidden=sum.length>0;
  $('aSum').innerHTML=sum.map(o=>`<tr><td><span class="tag g${gi(o.g)}">${h(o.g==='내역외'?o.c:o.g)}</span></td><td>${h(o.n)}<br><small style="color:var(--mut)">${h(o.s)}</small></td><td class="n"><b>${fmt(o.q)}</b> ${h(o.u)}</td><td><small>${Object.entries(o.by).map(([k,v])=>h(k)+' '+fmt(v)).join(', ')}</small></td></tr>`).join('');
 }
@@ -397,7 +409,7 @@ $('xCopy').onclick=async()=>{const rows=[['구분','공종','품명','규격','�
 
 $('aReps').onclick=e=>{
  const ed=e.target.closest('[data-edit]');
- if(ed){const r=curReps.find(x=>x.id===ed.dataset.edit);if(!r)return;tab(false);$('fDate').value=r.date;$('fTeam').value=r.team;fillFrom(r);existDoc=r;sendLabel();showLoaded(r);loadFav();scrollTo(0,0);return}
+ if(ed){const r=curReps.find(x=>x.id===ed.dataset.edit);if(!r)return;tab(false);$('fDate').value=r.date;$('fTeam').value=r.team;$('fJo').value=String(r.jo||1);fillFrom(r);existDoc=r;sendLabel();showLoaded(r);loadFav();scrollTo(0,0);return}
  const dl=e.target.closest('[data-del]');if(!dl)return;
  if(!dl.classList.contains('arm')){dl.classList.add('arm');dl.textContent='정말 삭제할까요? 한 번 더 누르세요';setTimeout(()=>{if(dl.isConnected){dl.classList.remove('arm');dl.textContent='삭제'}},4000);return}
  dl.disabled=true;dl.textContent='삭제 중…';
