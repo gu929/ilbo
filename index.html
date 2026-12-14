@@ -83,7 +83,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 <div class="f"><label for="fWriter">작성자(반장)</label><input id="fWriter" placeholder="이름"></div>
 <div class="f"><label for="fWorkers">투입인원 (명)</label><input id="fWorkers" type="number" inputmode="numeric" min="0" placeholder="0"></div>
 </div>
-<div class="f"><label for="fCrew">인원 내역 (선택)</label><input id="fCrew" placeholder="예: 전공 4, 보통인부 2"></div>
+<div class="f"><label for="fCrew">인원 내역 (선택)</label><input id="fCrew" placeholder="예: 작업자 3, 작업지휘자 2"></div>
 <div class="f"><label for="fLoc">작업위치</label><input id="fLoc" placeholder="예: FAB 3F B구역 SUB-FAB"></div>
 <div class="f"><label for="fWork">작업내용</label><textarea id="fWork" placeholder="예: 전선관 42mm 배관 및 BOX 설치"></textarea></div>
 </section>
@@ -149,13 +149,15 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 .ex .top{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--mut)}
 .ex .top button{min-height:36px}
 .tag.g4{color:#7a3db8}
+.ex .warn{grid-column:1/-1;font-size:13px;color:var(--acc);margin:0}.ex .warn:empty{display:none}
+.ex select{min-height:44px}
 #exAdd{width:100%;border-style:dashed}
 </style>
 <section class="c">
-<h2>4. 내역 외 자재 <span id="xCnt" style="color:var(--acc)"></span></h2>
-<p class="note" style="margin:-4px 0 10px">표준내역서에 없는 자재를 썼을 때만 적어 주세요. 전에 누가 적은 자재명은 입력할 때 목록으로 나옵니다.</p>
+<h2>4. 내역에 없는 품목·규격 <span id="xCnt" style="color:var(--acc)"></span></h2>
+<p class="note" style="margin:-4px 0 10px">표준내역서에 <b>없는 품명이나 규격</b>을 썼을 때만 적어 주세요. 잡자재(볼트, 타이 등)는 잡자재비로 처리되니 적지 않습니다. 품명을 입력하면 내역서 품명이 목록으로 나옵니다.</p>
 <div id="exList"></div>
-<button id="exAdd">+ 내역 외 자재 추가</button>
+<button id="exAdd">+ 내역에 없는 품목·규격 추가</button>
 <datalist id="dlN"></datalist><datalist id="dlU"><option value="M"><option value="EA"><option value="개소"><option value="SET"><option value="식"><option value="kg"><option value="롤"><option value="BOX"></datalist>
 <div id="msg" role="status"></div>
 </section>
@@ -284,19 +286,27 @@ function renderFav(){const f=fav.map(r=>byRow.get(r)).filter(Boolean);$('favBox'
 
 /* 내역 외 자재 */
 let extra=[],EXS=[];
-function fillDl(){$('dlN').innerHTML=[...new Set(EXS.map(x=>x[0]))].map(n=>`<option value="${h(n)}">`).join('')}
+function fillDl(){$('dlN').innerHTML=[...new Set(M.map(m=>m[3]).concat(EXS.map(x=>x[0])))].map(n=>`<option value="${h(n)}">`).join('')}
 function renderExtra(){
- $('exList').innerHTML=extra.map((x,i)=>`<div class="ex"><div class="top"><span>내역 외 ${i+1}</span><button class="del" data-xi="${i}" aria-label="삭제">✕</button></div>
-<div class="w"><label>품명</label><input data-i="${i}" data-f="n" list="dlN" value="${h(x.n)}" placeholder="예: 케이블타이 (대)"></div>
-<div class="w"><label>규격</label><input data-i="${i}" data-f="s" list="dlS${i}" value="${h(x.s)}" placeholder="예: 300mm"><datalist id="dlS${i}">${specOpts(x.n)}</datalist></div>
+ $('exList').innerHTML=extra.map((x,i)=>`<div class="ex"><div class="top"><span>신규 ${i+1}</span><button class="del" data-xi="${i}" aria-label="삭제">✕</button></div>
+<div><label>구분</label><select data-i="${i}" data-f="k">${['신설','재사용','철거'].map(k=>`<option${x.k===k?' selected':''}>${k}</option>`).join('')}</select></div>
+<div><label>단위</label><input data-i="${i}" data-f="u" list="dlU" value="${h(x.u)}" placeholder="M, EA…"></div>
+<div class="w"><label>품명</label><input data-i="${i}" data-f="n" list="dlN" value="${h(x.n)}" placeholder="예: STEEL PIPE (내역서 품명이면 목록에서 고르기)"></div>
+<div class="w"><label>규격</label><input data-i="${i}" data-f="s" list="dlS${i}" value="${h(x.s)}" placeholder="예: 125mm (내역에 없는 규격)"><datalist id="dlS${i}">${specOpts(x.n)}</datalist></div>
 <div><label>물량</label><input data-i="${i}" data-f="q" type="number" inputmode="decimal" min="0" step="any" value="${h(x.q)}" placeholder="0"></div>
-<div><label>단위</label><input data-i="${i}" data-f="u" list="dlU" value="${h(x.u)}" placeholder="EA"></div>
-<div class="w"><label>사용 사유 (선택)</label><input data-i="${i}" data-f="note" value="${h(x.note)}" placeholder="예: 현장 여건상 추가 고정 필요"></div></div>`).join('');
+<div><label>사유 (선택)</label><input data-i="${i}" data-f="note" value="${h(x.note)}" placeholder="예: 도면 변경"></div>
+<p class="warn" id="xw${i}">${h(dupMsg(x))}</p></div>`).join('');
  $('xCnt').textContent=extra.length?extra.length+'건':'';updBar()}
+/* 내역서에 이미 있는 품명+규격인지 확인 */
+const nk=s=>norm(s).replace(/[()（）\[\]]/g,'');
+function inList(x){if(!x.n.trim()||!x.s.trim())return null;const n=nk(x.n),sp=nk(x.s);const g0=GN.indexOf(x.k||'신설');return M.find(m=>m[1]===g0&&nk(m[3])===n&&nk(m[4])===sp)||null}
+function dupMsg(x){const m=inList(x);return m?`이 품명·규격은 내역서에 있습니다 (${GN[m[1]]}·${CATS[m[2]]}). 여기 말고 위 2번에서 골라 주세요.`:''}
 function specOpts(n){return EXS.filter(x=>x[0]===n&&x[1]).map(x=>`<option value="${h(x[1])}">`).join('')}
-$('exAdd').onclick=()=>{extra.push({n:'',s:'',u:'',q:'',note:''});renderExtra();const ins=$('exList').querySelectorAll('[data-f="n"]');ins[ins.length-1].focus()};
+$('exAdd').onclick=()=>{extra.push({k:'신설',n:'',s:'',u:'',q:'',note:''});renderExtra();const ins=$('exList').querySelectorAll('[data-f="n"]');ins[ins.length-1].focus()};
+$('exList').onchange=e=>{const i=e.target.dataset.i;if(e.target.dataset.f==='k'){extra[i].k=e.target.value;const w=document.getElementById('xw'+i);if(w)w.textContent=dupMsg(extra[i])}};
 $('exList').oninput=e=>{const i=e.target.dataset.i,f=e.target.dataset.f;if(i==null)return;extra[i][f]=e.target.value;
- if(f==='n'){const m=EXS.filter(x=>x[0]===e.target.value);const dl=document.getElementById('dlS'+i);if(dl)dl.innerHTML=specOpts(e.target.value);
+ if(f==='n'||f==='s'){const w=document.getElementById('xw'+i);if(w)w.textContent=dupMsg(extra[i])}
+ if(f==='n'){const m=EXS.filter(x=>x[0]===e.target.value).concat(M.filter(x=>x[3]===e.target.value).map(x=>[x[3],x[4],x[5]]));const dl=document.getElementById('dlS'+i);if(dl)dl.innerHTML=specOpts(e.target.value);
   if(m.length&&!extra[i].u){extra[i].u=m[0][2];const u=$('exList').querySelector(`[data-i="${i}"][data-f="u"]`);if(u)u.value=m[0][2]}}
  updBar()};
 $('exList').onclick=e=>{const b=e.target.closest('[data-xi]');if(b){extra.splice(+b.dataset.xi,1);renderExtra()}};
@@ -320,9 +330,19 @@ function checkExist(){const d=$('fDate').value,t=$('fTeam').value,my=++exReq;exi
   else{banner('',`<b>이 날짜에 이미 제출한 일보가 있습니다</b><p>${h(hm(r.at))}에 제출함. 잘못 적은 게 있으면 불러와서 고친 뒤 다시 제출하세요. (지금 입력 중인 내용은 제출했던 내용으로 바뀝니다)</p><button class="pri" id="loadEx">제출한 내용 불러와서 수정하기</button>`);$('loadEx').onclick=()=>{fillFrom(existDoc);showLoaded(existDoc);$('exist').scrollIntoView({block:'start'})}}
  }).catch(()=>{})}
 function showLoaded(r){banner('done',`<b>제출한 일보를 불러왔습니다 · 수정 모드</b><p>${h(hm(r.at))}에 제출한 내용입니다. 고칠 부분만 바꾸고 아래 <strong>수정 제출하기</strong>를 누르면 새 내용으로 바뀝니다.</p>`)}
-function fillFrom(r){$('fWriter').value=r.writer||'';$('fWorkers').value=r.workers??'';$('fCrew').value=r.crew||'';$('fLoc').value=r.location||'';$('fWork').value=r.content||'';sel=new Map((r.items||[]).filter(it=>it.g!=='내역외'&&byRow.has(it.r)).map(it=>[it.r,String(it.q)]));extra=(r.items||[]).filter(it=>it.g==='내역외').map(it=>({n:it.n||'',s:it.s||'',u:it.u||'',q:String(it.q),note:it.note||''}));renderExtra();$('picked').innerHTML='';renderPicked();renderRes();renderFav()}
+function fillFrom(r){$('fWriter').value=r.writer||'';$('fWorkers').value=r.workers??'';$('fCrew').value=r.crew||'';$('fLoc').value=r.location||'';$('fWork').value=r.content||'';sel=new Map((r.items||[]).filter(it=>it.g!=='내역외'&&byRow.has(it.r)).map(it=>[it.r,String(it.q)]));extra=(r.items||[]).filter(it=>it.g==='내역외').map(it=>({k:(String(it.c).match(/신설|재사용|철거/)||['신설'])[0],n:it.n||'',s:it.s||'',u:it.u||'',q:String(it.q),note:it.note||''}));renderExtra();$('picked').innerHTML='';renderPicked();renderRes();renderFav()}
 $('fDate').onchange=checkExist;
 $('fTeam').onchange=()=>{ls.set('team',$('fTeam').value);checkExist();loadFav()};
+
+/* 카톡 공유 */
+let lastDoc=null;
+function shareText(d){const L=[`[작업일보] ${d.date} ${teamName(d.team)}`,`작성: ${d.writer} / 인원 ${d.workers}명${d.crew?' ('+d.crew+')':''}`,`위치: ${d.location}`,`내용: ${d.content}`];
+ if(d.items.length){L.push(`자재 ${d.items.length}건`);d.items.forEach(it=>L.push(`- [${it.g==='내역외'?it.c:it.g}] ${it.n}${it.s?' '+it.s:''} ${fmt(it.q)}${it.u}${it.note?' (사유: '+it.note+')':''}`))}else L.push('자재 사용 없음');
+ return L.join('\n')}
+async function shareDoc(){if(!lastDoc)return;const t=shareText(lastDoc);
+ if(navigator.share&&!kakao){try{await navigator.share({text:t});return}catch(e){if(e&&e.name==='AbortError')return}}
+ try{await navigator.clipboard.writeText(t);say('일보 내용을 복사했습니다. 카톡 작업일보 방에 붙여 넣어 주세요.')}catch(e){say('복사하지 못했습니다. 관리자에게 알려 주세요.',1)}}
+$('exist').addEventListener('click',e=>{if(e.target.closest('#shareB'))shareDoc()});
 
 /* 제출 */
 function say(t,bad){$('msg').textContent=t;$('msg').style.color=bad?'var(--acc)':'var(--ok)'}
@@ -335,14 +355,16 @@ $('send').onclick=async()=>{
  const bad=[...sel.values()].filter(v=>!(parseFloat(v)>0)).length;
  if(bad)return say(`물량이 비어 있는 자재가 ${bad}건 있습니다. 숫자를 넣거나 ✕로 빼 주세요.`,1);
  const xb=extra.findIndex(x=>!x.n.trim()||!x.u.trim()||!(parseFloat(x.q)>0));
- if(xb>=0)return say(`내역 외 ${xb+1}번 자재의 품명·물량·단위를 모두 적어 주세요. 필요 없으면 ✕로 빼 주세요.`,1);
+ if(xb>=0)return say(`신규 ${xb+1}번의 품명·물량·단위를 모두 적어 주세요. 필요 없으면 ✕로 빼 주세요.`,1);
+ const xd=extra.findIndex(x=>inList(x));
+ if(xd>=0)return say(`신규 ${xd+1}번은 내역서에 있는 품명·규격입니다. 위 2번에서 골라 주세요.`,1);
  const items=[...sel.entries()].map(([r,v])=>{const m=byRow.get(r);return{r,q:parseFloat(v),g:GN[m[1]],c:CATS[m[2]],n:m[3],s:m[4],u:m[5]}})
-  .concat(extra.map(x=>({r:'',q:parseFloat(x.q),g:'내역외',c:'내역 외 자재',n:x.n.trim(),s:x.s.trim(),u:x.u.trim(),note:x.note.trim()})));
+  .concat(extra.map(x=>({r:'',q:parseFloat(x.q),g:'내역외',c:'신규('+(x.k||'신설')+')',n:x.n.trim(),s:x.s.trim(),u:x.u.trim(),note:x.note.trim()})));
  const doc={date:d,team:t,writer:w,workers:parseInt($('fWorkers').value)||0,crew:$('fCrew').value.trim(),location:$('fLoc').value.trim(),content:$('fWork').value.trim(),items};
  const wasEdit=!!existDoc;
  $('send').disabled=true;$('send').textContent='제출 중…';
  try{const r=await run('submit',doc,adminOK?pin:'');extra.forEach(x=>{if(!EXS.some(e=>e[0]===x.n.trim()&&e[1]===x.s.trim()&&e[2]===x.u.trim()))EXS.push([x.n.trim(),x.s.trim(),x.u.trim()])});fillDl();ls.set('writer',w);say(`${teamName(t)} ${d} 일보를 ${wasEdit?'수정':'제출'}했습니다. 자재 ${r.count}건.`);
-  existDoc={...doc,at:r.at};banner('done',`<b>${wasEdit?'수정':'제출'} 완료</b><p>${h(hm(r.at))} 저장됨. 오늘 밤 12시 전까지는 이 화면에서 다시 고칠 수 있습니다.</p>`);loadFav()}
+  existDoc={...doc,at:r.at};lastDoc=doc;banner('done',`<b>${wasEdit?'수정':'제출'} 완료</b><p>${h(hm(r.at))} 저장됨. 오늘 밤 12시 전까지는 이 화면에서 다시 고칠 수 있습니다.</p><button class="pri" id="shareB">카톡 작업일보 방에 공유하기</button>`);$('exist').scrollIntoView({block:'start',behavior:'smooth'});loadFav()}
  catch(e){say(em(e),1)}
  finally{$('send').disabled=false;sendLabel()}
 };
@@ -358,16 +380,16 @@ function adminLoad(){if(!$('aDate').value){$('aDate').value=today();$('xFrom').v
  .catch(e=>{$('pinBox').hidden=false;$('adBody').hidden=true;$('pinMsg').textContent=em(e);if(/비밀번호/.test(em(e))){ls.set('pin','');pin='';if(adminOK){adminOK=false;dateRule();checkExist()}}})}
 $('aDate').onchange=adminLoad;$('aRe').onclick=adminLoad;
 $('aPrev').onclick=()=>{$('aDate').value=shift($('aDate').value,-1);adminLoad()};$('aNext').onclick=()=>{$('aDate').value=shift($('aDate').value,1);adminLoad()};
-function sumItems(reps){const m=new Map();reps.forEach(r=>(r.items||[]).forEach(it=>{const k=it.g==='내역외'?'x|'+it.n+'|'+it.s+'|'+it.u:it.r+'|'+it.g;const o=m.get(k)||{...it,q:0,by:{}};o.q+=it.q;o.by[r.teamName]=(o.by[r.teamName]||0)+it.q;m.set(k,o)}));return [...m.values()].sort((a,b)=>gi(a.g)-gi(b.g)||(a.r||1e9)-(b.r||1e9)||String(a.n).localeCompare(b.n))}
+function sumItems(reps){const m=new Map();reps.forEach(r=>(r.items||[]).forEach(it=>{const k=it.g==='내역외'?'x|'+it.c+'|'+it.n+'|'+it.s+'|'+it.u:it.r+'|'+it.g;const o=m.get(k)||{...it,q:0,by:{}};o.q+=it.q;o.by[r.teamName]=(o.by[r.teamName]||0)+it.q;m.set(k,o)}));return [...m.values()].sort((a,b)=>gi(a.g)-gi(b.g)||(a.r||1e9)-(b.r||1e9)||String(a.n).localeCompare(b.n))}
 function renderAdmin(){
  const done=new Set(curReps.map(r=>r.team));
  $('sTeam').textContent=`${done.size}/${teams.length}`;$('sMan').textContent=curReps.reduce((a,r)=>a+(r.workers||0),0);
  const sum=sumItems(curReps);$('sItem').textContent=sum.length;
  $('aTeams').innerHTML=teams.map(t=>{const r=curReps.find(x=>x.team===t.id);return `<div class="${r?'ok':''}"><b>${h(t.name)}</b><span>${r?'제출 '+h(hm(r.at))+' · '+h(r.workers)+'명':'미제출'}</span></div>`}).join('');
  const reps=curReps.slice().sort((a,b)=>a.teamName.localeCompare(b.teamName));
- $('aReps').innerHTML=reps.length?reps.map(r=>`<details><summary>${h(r.teamName)} · ${h(r.writer)} · ${h(r.workers)}명 · 자재 ${(r.items||[]).length}건</summary><p><b>위치</b> ${h(r.location)}</p><p><b>내용</b> ${h(r.content)}</p>${r.crew?`<p><b>인원 내역</b> ${h(r.crew)}</p>`:''}<div class="scroll"><table><tbody>${(r.items||[]).map(it=>`<tr><td><span class="tag g${gi(it.g)}">${h(it.g)}</span>${h(it.n)} <small style="color:var(--mut)">${h(it.s)}</small>${it.note?`<br><small style="color:var(--mut)">사유: ${h(it.note)}</small>`:''}</td><td class="n">${fmt(it.q)} ${h(it.u)}</td></tr>`).join('')}</tbody></table></div><div class="ra"><button data-edit="${h(r.id)}">수정하기</button><button class="dz" data-del="${h(r.id)}">삭제</button></div></details>`).join(''):'<div class="empty">제출된 일보가 없습니다.</div>';
+ $('aReps').innerHTML=reps.length?reps.map(r=>`<details><summary>${h(r.teamName)} · ${h(r.writer)} · ${h(r.workers)}명 · 자재 ${(r.items||[]).length}건</summary><p><b>위치</b> ${h(r.location)}</p><p><b>내용</b> ${h(r.content)}</p>${r.crew?`<p><b>인원 내역</b> ${h(r.crew)}</p>`:''}<div class="scroll"><table><tbody>${(r.items||[]).map(it=>`<tr><td><span class="tag g${gi(it.g)}">${h(it.g==='내역외'?it.c:it.g)}</span>${h(it.n)} <small style="color:var(--mut)">${h(it.s)}</small>${it.note?`<br><small style="color:var(--mut)">사유: ${h(it.note)}</small>`:''}</td><td class="n">${fmt(it.q)} ${h(it.u)}</td></tr>`).join('')}</tbody></table></div><div class="ra"><button data-edit="${h(r.id)}">수정하기</button><button class="dz" data-del="${h(r.id)}">삭제</button></div></details>`).join(''):'<div class="empty">제출된 일보가 없습니다.</div>';
  $('aSumE').hidden=sum.length>0;
- $('aSum').innerHTML=sum.map(o=>`<tr><td><span class="tag g${gi(o.g)}">${h(o.g)}</span></td><td>${h(o.n)}<br><small style="color:var(--mut)">${h(o.s)}</small></td><td class="n"><b>${fmt(o.q)}</b> ${h(o.u)}</td><td><small>${Object.entries(o.by).map(([k,v])=>h(k)+' '+fmt(v)).join(', ')}</small></td></tr>`).join('');
+ $('aSum').innerHTML=sum.map(o=>`<tr><td><span class="tag g${gi(o.g)}">${h(o.g==='내역외'?o.c:o.g)}</span></td><td>${h(o.n)}<br><small style="color:var(--mut)">${h(o.s)}</small></td><td class="n"><b>${fmt(o.q)}</b> ${h(o.u)}</td><td><small>${Object.entries(o.by).map(([k,v])=>h(k)+' '+fmt(v)).join(', ')}</small></td></tr>`).join('');
 }
 $('xRange').onclick=()=>{const a=$('xFrom').value,b=$('xTo').value;if(!a||!b||a>b){$('xMsg').textContent='기간을 확인해 주세요.';return}
  $('xMsg').textContent='만드는 중…';run('adminRange',pin,a,b).then(r=>{$('xMsg').innerHTML=`'기간합계' 시트를 만들었습니다 (${r.count}개 품목). <a href="${h(r.url)}" target="_blank" rel="noopener">시트 열기</a>`}).catch(e=>$('xMsg').textContent=em(e))};
@@ -390,7 +412,7 @@ function applyInit(r){
  teams=r.teams;fillTeams();EXS=r.extras||[];fillDl();
  const gmap={'신설':0,'재사용':1,'철거':2,'장비':3};CATS=[];
  M=r.mats.filter(m=>m[1] in gmap).map(m=>{let c=CATS.indexOf(m[2]);if(c<0){CATS.push(m[2]);c=CATS.length-1}return[m[0],gmap[m[1]],c,m[3],m[4],m[5],norm(m[3]+' '+m[4]+' '+m[2])]});
- byRow=new Map(M.map(m=>[m[0],m]));const cv=$('fCat').value;fillCats();if(cv&&[...$('fCat').options].some(o=>o.value===cv)){$('fCat').value=cv;cat=cv}renderRes();renderFav();
+ byRow=new Map(M.map(m=>[m[0],m]));fillDl();const cv=$('fCat').value;fillCats();if(cv&&[...$('fCat').options].some(o=>o.value===cv)){$('fCat').value=cv;cat=cv}renderRes();renderFav();
 }
 let cached=null;try{cached=JSON.parse(ls.get('init')||'null')}catch(e){}
 if(cached){applyInit(cached);$('conn').textContent='최신 자재 목록 확인 중…'}
